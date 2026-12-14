@@ -82,7 +82,7 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
 
     private static MapCodec<? extends AbstractSingleColorFlagShape> codecFactory() {
         return RecordCodecBuilder.mapCodec(instance -> instance.group(
-                PrideData.COLOR_CODEC.fieldOf("color").forGetter(ColorProvider::getColor)
+                PrideData.COLOR_CODEC.fieldOf("color").forGetter(shape -> shape.color)
         ).apply(instance, SingleColorFlagShapeFactory::createFlagInternal));
     }
 
@@ -100,7 +100,7 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
                 Type.getInternalName(SingleColorFlagShapeFactory.class).concat("-SingleColorFlagShape"),
                 /*signature*/null,
                 superClassName,
-                new String[]{Type.getInternalName(PrideFlagShape.class), Type.getInternalName(ColorProvider.class)}
+                new String[]{Type.getInternalName(PrideFlagShape.class)}
         );
 
         mv = new InstructionAdapter(cw.visitMethod(0, "<init>", "(I)V", null, null));
@@ -130,9 +130,9 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
                 mv.areturn(OBJECT_TYPE);
             } else {
                 // delegate
-                // "fake this": get wrapped()
+                // "fake this": get wrapped
                 mv.load(0, OBJECT_TYPE);
-                mv.invokevirtual(superClassName, "wrapped", "()L" + prideFlagShapeClassName + ';', false);
+                mv.getfield(superClassName, "wrapped", "L" + prideFlagShapeClassName + ';');
 
                 // each argument
                 final Class<?>[] parameterTypes = method.getParameterTypes();
@@ -152,23 +152,13 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
         return cw.toByteArray();
     }
 
-    private static abstract class AbstractSingleColorFlagShape implements PrideFlagShape, ColorProvider {
-        private final int color;
-        private final PrideFlagShape wrapped;
+    private static abstract class AbstractSingleColorFlagShape implements PrideFlagShape {
+        protected final int color;
+        protected final PrideFlagShape wrapped;
 
         AbstractSingleColorFlagShape(int color) {
             this.color = color;
             this.wrapped = new VerticalPrideFlagShape(IntList.of(color));
-        }
-
-        @Override
-        public final int getColor() {
-            return color;
-        }
-
-        @SuppressWarnings("unused") // called by subclasses
-        protected final PrideFlagShape wrapped() {
-            return this.wrapped;
         }
 
         @Override
