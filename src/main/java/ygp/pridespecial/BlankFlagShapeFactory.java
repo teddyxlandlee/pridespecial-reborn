@@ -139,7 +139,7 @@ public final class BlankFlagShapeFactory implements Opcodes {
                 mv.cconst(BuiltinFlagShapes.CONDY_CLASS_DATA);
                 mv.checkcast(Type.getType(method.getReturnType()));
                 mv.areturn(OBJECT_TYPE);
-            } else if ("render".equals(method.getName()) && method.getReturnType() == void.class) {
+            } else if (isRenderMethod(method)) {
                 // leave blank
                 mv.nop();
                 mv.areturn(Type.VOID_TYPE);
@@ -159,6 +159,12 @@ public final class BlankFlagShapeFactory implements Opcodes {
 
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static boolean isRenderMethod(Method method) {
+        if (method.getReturnType() != void.class) return false;
+        final String methodName = method.getName();
+        return "render".equals(methodName) || "extractRenderState".equals(methodName);
     }
 
     private static boolean isDerivedFromObject(Method method) {

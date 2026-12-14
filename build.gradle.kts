@@ -21,18 +21,17 @@ repositories {
 }
 
 dependencies {
-    implementation("com.google.code.gson:gson:2.8.0")
-    implementation("net.fabricmc:sponge-mixin:0.11.4+mixin.0.8.5")
-    implementation("org.apache.logging.log4j:log4j-api:2.8.1")
-    implementation("io.github.queerbric:pridelib:1.5.1+1.21.9") {
+    implementation("com.google.code.gson:gson:2.13.2")
+    implementation("net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7")
+    implementation("org.apache.logging.log4j:log4j-api:2.25.2")
+    implementation("io.github.queerbric:pridelib:1.6.0-alpha.2+26.1-pre-2") {
         isTransitive = false
     }
-    implementation("com.mojang:datafixerupper:8.0.16")
+    implementation("com.mojang:datafixerupper:9.0.19")
     compileOnly("org.jetbrains:annotations:26.1.0")
-    implementation("org.ow2.asm:asm-commons:9.3")
+    implementation("org.ow2.asm:asm-commons:9.9.1")
 
     testRuntimeOnly("org.apache.logging.log4j:log4j-core:2.25.4")
-    testRuntimeOnly("com.google.code.gson:gson:2.13.2")
     testRuntimeOnly("org.ow2.asm:asm-commons:9.11.1")
 }
 
@@ -63,7 +62,7 @@ java.toolchain {
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release.set(21)
+    options.release.set(25)
 }
 
 tasks.withType<AbstractArchiveTask>().configureEach {
@@ -76,15 +75,12 @@ tasks.test {
 }
 
 fun supportedGameVersions() : Provider<List<String>> = provider {
-    // Stable game versions
-    val ret = mutableListOf("1.21")
-    ret += (1..11).map { "1.21.$it" }
-
-    ret += listOf(
-        "26.1", "26.1.1", "26.1.2", "26.2", "26.3",
+    // Stable game versions, since 26.1
+    val ret = mutableListOf(
+        "26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4"
     )
     // Beta versions
-//    ret += listOf("26.1-snapshot-6")
+    ret += listOf("26.4.1-rc-1")
     ret
 }
 

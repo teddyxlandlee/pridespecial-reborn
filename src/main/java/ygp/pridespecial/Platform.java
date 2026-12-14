@@ -16,13 +16,12 @@ final class Platform {
 
     static {
         Class<?> fabricLoader = null;
-        Object loaderInstance = null;
-        Class<?> mojIdentifier = null;
+        Class<?> mojIdentifier;
 
         try {
-            // Mojang went crazy but that's what's going on in the post-obf era
             mojIdentifier = Class.forName("net.minecraft.resources.Identifier");
-        } catch (ClassNotFoundException ignore) {
+        } catch (ClassNotFoundException e) {
+            throw new IncompatibleClassChangeError("Class not found: " + e);
         }
 
         try {
@@ -33,7 +32,7 @@ final class Platform {
         var lookup = LOOKUP;
         try {
             if (fabricLoader != null) {    // is Fabric
-                loaderInstance = lookup.findStatic(fabricLoader, "getInstance", MethodType.methodType(fabricLoader)).invoke();
+                final Object loaderInstance = lookup.findStatic(fabricLoader, "getInstance", MethodType.methodType(fabricLoader)).invoke();
                 CONFIG_DIR = (Path) lookup.findVirtual(fabricLoader, "getConfigDir", MethodType.methodType(Path.class)).invoke(loaderInstance);
             } else {
                 Class<?> c = Class.forName("net.neoforged.fml.loading.FMLPaths");
@@ -41,24 +40,7 @@ final class Platform {
                 CONFIG_DIR = (Path) lookup.findVirtual(c, "get", MethodType.methodType(Path.class)).invoke(enumPath);
             }
 
-            if (mojIdentifier != null) {
-                IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(mojIdentifier, "tryParse", MethodType.methodType(mojIdentifier, String.class));
-            } else if (fabricLoader != null) {
-                Class<?> classMappingResolver = Class.forName("net.fabricmc.loader.api.MappingResolver");
-                Object mappingResolver = lookup.findVirtual(fabricLoader, "getMappingResolver", MethodType.methodType(classMappingResolver)).invoke(loaderInstance);
-
-                String mappedIdentifierClassName = (String) lookup.findVirtual(
-                        classMappingResolver, "mapClassName", MethodType.methodType(String.class, String.class, String.class)
-                ).invoke(mappingResolver, "intermediary", "net.minecraft.class_2960");
-                Class<?> mappedIdentifierClass = lookup.findClass(mappedIdentifierClassName);
-                String mappedIdentifierFactoryMethodName = (String) lookup.findVirtual(
-                        classMappingResolver, "mapMethodName", MethodType.methodType(String.class, String.class, String.class, String.class, String.class)
-                ).invoke(mappingResolver, "intermediary", "net.minecraft.class_2960", "method_12829", "(Ljava/lang/String;)Lnet/minecraft/class_2960;");
-                IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(mappedIdentifierClass, mappedIdentifierFactoryMethodName, MethodType.methodType(mappedIdentifierClass, String.class));
-            } else {
-                Class<?> identifierClass = lookup.findClass("net.minecraft.resources.ResourceLocation");
-                IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(identifierClass, "tryParse", MethodType.methodType(identifierClass, String.class));
-            }
+            IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(mojIdentifier, "tryParse", MethodType.methodType(mojIdentifier, String.class));
         } catch (Throwable t) {
             throw new ExceptionInInitializerError(t);
         }
