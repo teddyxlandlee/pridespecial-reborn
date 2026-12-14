@@ -26,7 +26,7 @@ public final class PrideSpecial {
     private PrideSpecial() {}
 
     private static List<PrideOverrideConfig> initConfig() {
-        BuiltinFlagShapes.init();
+        BuiltinFlagShapes.loadAll();
 
         var configFile = Platform.getConfigDir().resolve("pridespecial.json");
         try (var reader = Files.newBufferedReader(configFile)) {

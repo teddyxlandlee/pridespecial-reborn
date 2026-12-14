@@ -2,22 +2,28 @@ package ygp.pridespecial;
 
 import com.mojang.serialization.MapCodec;
 import io.github.queerbric.pride.shape.PrideFlagShape;
-import org.objectweb.asm.*;
-import org.objectweb.asm.commons.InstructionAdapter;
+import org.apache.logging.log4j.LogManager;
 
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.TypeKind;
+import java.lang.constant.MethodTypeDesc;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.AccessFlag;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
-import static org.objectweb.asm.commons.InstructionAdapter.OBJECT_TYPE;
+import static java.lang.constant.ConstantDescs.*;
 
-public final class BlankFlagShapeFactory implements Opcodes {
-    static void init() {
+public final class BlankFlagShapeFactory extends BuiltinFlagShapes {
+    static void load() {
         // Load class.
     }
 
@@ -74,115 +80,74 @@ public final class BlankFlagShapeFactory implements Opcodes {
     }
 
     private static byte[] genShapeClass() {
-        List<Method> methodsToOverride = Arrays.stream(PrideFlagShape.class.getMethods())               // public
-                .filter(m -> !isDerivedFromObject(m) && Modifier.isAbstract(m.getModifiers()))  // (non-static) abstract
+        final List<? extends Method> methodsToOverride = Arrays.stream(PrideFlagShape.class.getMethods())     // public
+                .filter(m -> notDerivedFromObject(m) && Modifier.isAbstract(m.getModifiers()))  // (non-static) abstract
                 .toList();
 
-        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        InstructionAdapter mv;
-        cw.visit(
-                V19, ACC_SUPER | ACC_SYNTHETIC | ACC_FINAL,
-                Type.getInternalName(BlankFlagShapeFactory.class).concat("-BlankFlagShape"),
-                /*signature*/null,
-                "java/lang/Object",
-                new String[]{Type.getInternalName(PrideFlagShape.class)}
-        );
+        final var CD_PrideFlagShape = resolveDesc(PrideFlagShape.class);
+        final var CD_this = resolveDesc(BlankFlagShapeFactory.class).nested("Impl");
 
-        mv = new InstructionAdapter(cw.visitMethod(0, "<init>", "()V", null, null));
-        {
-            mv.visitCode();
+        return ENGINE.build(CD_this, cb -> {
+            cb
+                    .withVersion(ClassFile.JAVA_21_VERSION, 0)
+                    .withFlags(AccessFlag.SUPER, AccessFlag.SYNTHETIC, AccessFlag.FINAL)
+                    .withInterfaceSymbols(CD_PrideFlagShape)
+                    .withMethodBody(INIT_NAME, MTD_void, 0, cob -> cob
+                            .aload(0)
+                            .invokespecial(CD_Object, INIT_NAME, MTD_void)
+                            .return_()
+                    )
+                    // toString(), hashCode(), equals() for a singleton class
+                    .withMethodBody("toString", MethodTypeDesc.of(CD_String), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cob -> cob
+                            .ldc("BlankFlagShape")
+                            .areturn()
+                    )
+                    .withMethodBody("hashCode", MethodTypeDesc.of(CD_int), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cob -> cob
+                            .loadConstant(0x33f444ae)   // "滚木棍母".hashCode()
+                            .ireturn()
+                    )
+                    .withMethodBody("equals", MethodTypeDesc.of(CD_boolean, CD_Object), ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, cob -> cob
+                            .aload(1)
+                            .instanceOf(CD_this)
+                            .ireturn()
+                    );
+            addCloneStub(cb);
 
-            mv.load(0, OBJECT_TYPE);
-            mv.invokespecial("java/lang/Object", "<init>", "()V", false);
-            mv.areturn(Type.VOID_TYPE);
-
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        mv = new InstructionAdapter(cw.visitMethod(ACC_PUBLIC | ACC_FINAL, "toString", "()Ljava/lang/String;", null, null));
-        {
-            mv.visitCode();
-
-            mv.aconst("BlankFlagShape");
-            mv.areturn(OBJECT_TYPE);
-
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        // in case problematic override
-        mv = new InstructionAdapter(cw.visitMethod(
-                ACC_PUBLIC | ACC_FINAL | ACC_SYNTHETIC, "clone", "()Ljava/lang/Object;",
-                null, new String[]{Type.getInternalName(CloneNotSupportedException.class)}
-        ));
-        {
-            mv.visitCode();
-
-            mv.load(0, OBJECT_TYPE);
-            mv.invokespecial("java/lang/Object", "clone", "()Ljava/lang/Object;", false);
-            mv.areturn(OBJECT_TYPE);
-
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        for (Method method : methodsToOverride) {
-            mv = new InstructionAdapter(cw.visitMethod(
-                    ACC_PUBLIC | ACC_FINAL, method.getName(), Type.getMethodDescriptor(method),
-                    /*signature*/null, /*exceptions*/null
-            ));
-            mv.visitCode();
-
-            if ("type".equals(method.getName()) && method.getParameterCount() == 0) {
-                // @NotNull Type type()
-                mv.cconst(BuiltinFlagShapes.CONDY_CLASS_DATA);
-                mv.checkcast(Type.getType(method.getReturnType()));
-                mv.areturn(OBJECT_TYPE);
-            } else if (isRenderMethod(method)) {
-                // leave blank
-                mv.nop();
-                mv.areturn(Type.VOID_TYPE);
-            } else {
-                // unexpected method, will throw IncompatibleClassChangeError
-                Type errorType = Type.getType(IncompatibleClassChangeError.class);
-                mv.anew(errorType);
-                mv.dup();
-                mv.aconst(PrideFlagShape.class + " defines an unexpected abstract method: " + method);
-                mv.invokespecial(errorType.getInternalName(), "<init>", "(Ljava/lang/String;)V", false);
-                mv.athrow();
+            final var unexpectedMethods = new ArrayList<String>();
+            for (final Method method : methodsToOverride) {
+                final String methodName = method.getName();
+                final MethodTypeDesc methodType = resolveDesc(method);
+                final Consumer<CodeBuilder> buildCode;
+                if ("type".equals(methodName) && method.getParameterCount() == 0) {
+                    buildCode = cob -> cob.ldc(classData(methodType.returnType())).areturn();
+                } else if (isRenderMethod(method)) {
+                    // leave blank
+                    buildCode = cob -> cob.nop().return_();
+                } else {
+                    // unexpected method, let's do it fail-safe
+                    unexpectedMethods.add(method.toString());
+                    buildCode = cob -> cob.nop()
+                            .ldc(methodType.returnType())
+                            .invokestatic(CD_MethodHandles, "zero", MethodTypeDesc.of(CD_MethodHandle, CD_Class))
+                            .invokevirtual(CD_MethodHandle, "invokeExact", MethodTypeDesc.of(methodType.returnType()))
+                            .return_(TypeKind.from(methodType.returnType()));
+                }
+                cb.withMethodBody(methodName, methodType, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, buildCode);
             }
+            if (!unexpectedMethods.isEmpty()) {
+                LogManager.getLogger().error(
+                        "Interface {} has {} unexpected abstract methods. Fail-safe implementations are applied but aren't guaranteed to work: \n{}",
+                        CD_PrideFlagShape.descriptorString(),
+                        unexpectedMethods.size(), String.join("\n", unexpectedMethods)
+                );
+            }
+        });
 
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        cw.visitEnd();
-        return cw.toByteArray();
     }
 
     private static boolean isRenderMethod(Method method) {
         if (method.getReturnType() != void.class) return false;
         final String methodName = method.getName();
         return "render".equals(methodName) || "extractRenderState".equals(methodName);
-    }
-
-    private static boolean isDerivedFromObject(Method method) {
-        return switch (method.getParameterCount()) {
-            // equals(Ljava/lang/Object;)Z
-            case 1 -> "equals".equals(method.getName()) &&
-                    method.getReturnType() == boolean.class &&
-                    method.getParameterTypes()[0] == Object.class;
-            case 0 -> switch (method.getName()) {
-                // clone()Ljava/lang/Object;
-                case "clone" -> method.getReturnType() == Object.class;
-                // hashCode()I
-                case "hashCode" -> method.getReturnType() == int.class;
-                // toString()Ljava/lang/String;
-                case "toString" -> method.getReturnType() == String.class;
-                default -> false;
-            };
-            default -> false;
-        };
     }
 }

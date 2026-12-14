@@ -7,20 +7,25 @@ import io.github.queerbric.pride.shape.PrideFlagShape;
 import io.github.queerbric.pride.shape.VerticalPrideFlagShape;
 import it.unimi.dsi.fastutil.ints.IntList;
 import org.jetbrains.annotations.Contract;
-import org.objectweb.asm.*;
-import org.objectweb.asm.commons.InstructionAdapter;
 
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.TypeKind;
+import java.lang.constant.MethodTypeDesc;
 import java.lang.invoke.*;
+import java.lang.reflect.AccessFlag;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
-import static org.objectweb.asm.commons.InstructionAdapter.OBJECT_TYPE;
+import static java.lang.constant.ConstantDescs.*;
 
-public final class SingleColorFlagShapeFactory implements Opcodes {
-    static void init() {
+public final class SingleColorFlagShapeFactory extends BuiltinFlagShapes {
+
+    static void load() {
         // Load class.
     }
 
@@ -87,74 +92,55 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
     }
 
     private static byte[] genShapeClass() {
-        List<Method> methodsToOverride = Arrays.stream(PrideFlagShape.class.getMethods())
-                .filter(m -> !Modifier.isStatic(m.getModifiers()))
+        // Why accept default methods: they are anyway delegated
+        final List<Method> methodsToOverride = Arrays.stream(PrideFlagShape.class.getMethods())               // public
+                .filter(m -> notDerivedFromObject(m) && !Modifier.isStatic(m.getModifiers()))   // (non-static) default|abstract
                 .toList();
 
-        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        InstructionAdapter mv;
-        final String superClassName = Type.getInternalName(AbstractSingleColorFlagShape.class);
-        final String prideFlagShapeClassName = Type.getInternalName(PrideFlagShape.class);
-        cw.visit(
-                V19, ACC_SUPER | ACC_SYNTHETIC | ACC_FINAL,
-                Type.getInternalName(SingleColorFlagShapeFactory.class).concat("-SingleColorFlagShape"),
-                /*signature*/null,
-                superClassName,
-                new String[]{Type.getInternalName(PrideFlagShape.class)}
-        );
+        final var CD_super = resolveDesc(AbstractSingleColorFlagShape.class);
+        final var CD_PrideFlagShape = resolveDesc(PrideFlagShape.class);
+        final var CD_this = CD_super.nested("Impl");
 
-        mv = new InstructionAdapter(cw.visitMethod(0, "<init>", "(I)V", null, null));
-        {
-            mv.visitCode();
+        return ENGINE.build(CD_this, cb -> {
+            cb
+                    .withVersion(ClassFile.JAVA_21_VERSION, 0)
+                    .withFlags(AccessFlag.SUPER, AccessFlag.SYNTHETIC, AccessFlag.FINAL)
+                    .withInterfaceSymbols(CD_PrideFlagShape)
+                    .withSuperclass(CD_super)
+                    .withMethodBody(INIT_NAME, MethodTypeDesc.of(CD_void, CD_int), 0, cob -> cob
+                            .aload(0)
+                            .iload(1)
+                            .invokespecial(CD_super, INIT_NAME, MethodTypeDesc.of(CD_void, CD_int))
+                            .return_()
+                    );
+            addCloneStub(cb);
 
-            mv.load(0, OBJECT_TYPE);
-            mv.load(1, Type.INT_TYPE);
-            mv.invokespecial(superClassName, "<init>", "(I)V", false);
-            mv.areturn(Type.VOID_TYPE);
-
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        for (Method method : methodsToOverride) {
-            mv = new InstructionAdapter(cw.visitMethod(
-                    ACC_PUBLIC | ACC_FINAL, method.getName(), Type.getMethodDescriptor(method),
-                    /*signature*/null, /*exceptions*/null
-            ));
-            mv.visitCode();
-
-            if ("type".equals(method.getName()) && method.getParameterCount() == 0) {
-                // @NotNull Type type()
-                mv.cconst(BuiltinFlagShapes.CONDY_CLASS_DATA);
-                mv.checkcast(Type.getType(method.getReturnType()));
-                mv.areturn(OBJECT_TYPE);
-            } else {
-                // delegate
-                // "fake this": get wrapped
-                mv.load(0, OBJECT_TYPE);
-                mv.getfield(superClassName, "wrapped", "L" + prideFlagShapeClassName + ';');
-
-                // each argument
-                final Class<?>[] parameterTypes = method.getParameterTypes();
-                for (int i = 0; i < parameterTypes.length; i++) {
-                    mv.load(i + 1, Type.getType(parameterTypes[i]));
+            for (final Method method : methodsToOverride) {
+                final String methodName = method.getName();
+                final MethodTypeDesc methodType = resolveDesc(method);
+                final Consumer<CodeBuilder> buildCode;
+                if ("type".equals(methodName) && method.getParameterCount() == 0) {
+                    // interface method: `Type type()`;
+                    buildCode = cob -> cob.ldc(classData(methodType.returnType())).areturn();
+                } else {
+                    // delegate to "fake this" (field `wrapped`)
+                    buildCode = cob -> {
+                        cob.aload(0).getfield(CD_super, "wrapped", CD_PrideFlagShape);
+                        for (int i = 0; i < methodType.parameterCount(); i++) {
+                            cob.loadLocal(TypeKind.from(methodType.parameterType(i)), i + 1);
+                        }
+                        cob.invokeinterface(CD_PrideFlagShape, methodName, methodType)
+                                .return_(TypeKind.from(methodType.returnType()));
+                    };
                 }
-
-                mv.invokeinterface(prideFlagShapeClassName, method.getName(), Type.getMethodDescriptor(method));
-                mv.areturn(Type.getReturnType(method));
+                cb.withMethodBody(methodName, methodType, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, buildCode);
             }
-
-            mv.visitMaxs(-1, -1);
-            mv.visitEnd();
-        }
-
-        cw.visitEnd();
-        return cw.toByteArray();
+        });
     }
 
     private static abstract class AbstractSingleColorFlagShape implements PrideFlagShape {
         protected final int color;
-        protected final PrideFlagShape wrapped;
+        protected final transient PrideFlagShape wrapped;
 
         AbstractSingleColorFlagShape(int color) {
             this.color = color;
@@ -164,6 +150,16 @@ public final class SingleColorFlagShapeFactory implements Opcodes {
         @Override
         public String toString() {
             return "SingleColorFlagShape[color=" + color + ']';
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof AbstractSingleColorFlagShape other && this.color == other.color;
+        }
+
+        @Override
+        public int hashCode() {
+            return color ^ 0x7d3120ba;  // hashCode of romaji `isshoku / 一色`
         }
     }
 }
