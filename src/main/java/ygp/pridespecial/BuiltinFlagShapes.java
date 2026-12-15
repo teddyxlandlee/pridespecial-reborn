@@ -1,5 +1,7 @@
 package ygp.pridespecial;
 
+import io.github.queerbric.pride.shape.PrideFlagShape;
+
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.attribute.ExceptionsAttribute;
@@ -62,5 +64,9 @@ abstract class BuiltinFlagShapes {
                         .areturn()
                 )
         );
+    }
+
+    static boolean isSuperInterfaceSerializable() {
+        return java.io.Serializable.class.isAssignableFrom(PrideFlagShape.class);
     }
 }

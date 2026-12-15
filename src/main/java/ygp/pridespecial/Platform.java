@@ -16,33 +16,45 @@ final class Platform {
 
     static {
         Class<?> fabricLoader = null;
-        Class<?> mojIdentifier;
+        try {
+            fabricLoader = Class.forName("net.fabricmc.loader.api.FabricLoader");
+        } catch (ClassNotFoundException _) {
+        }
 
+        Class<?> mojIdentifier;
         try {
             mojIdentifier = Class.forName("net.minecraft.resources.Identifier");
         } catch (ClassNotFoundException e) {
             throw new IncompatibleClassChangeError("Class not found: " + e);
         }
 
+        final var lookup = LOOKUP;
+        final MethodHandle configPathFactory; // ()Path
         try {
-            fabricLoader = Class.forName("net.fabricmc.loader.api.FabricLoader");
-        } catch (ClassNotFoundException ignore) {
+            IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(mojIdentifier, "tryParse", MethodType.methodType(mojIdentifier, String.class));
+
+            if (fabricLoader != null) {
+                final MethodHandle loaderFactory = lookup.findStatic(
+                        fabricLoader, "getInstance", MethodType.methodType(fabricLoader)
+                );
+                configPathFactory = MethodHandles.filterReturnValue(loaderFactory, lookup.findVirtual(
+                        fabricLoader, "getConfigDir", MethodType.methodType(Path.class)
+                ));
+            } else {
+                Class<?> fmlPaths = lookup.findClass("net.neoforged.fml.loading.FMLPaths");
+                final MethodHandle enumFactory = lookup.findStaticGetter(fmlPaths, "CONFIGDIR", fmlPaths);
+                configPathFactory = MethodHandles.filterReturnValue(enumFactory, lookup.findVirtual(
+                        fmlPaths, "get", MethodType.methodType(Path.class)
+                ));
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Cannot access platform configDir factory", e);
         }
 
-        var lookup = LOOKUP;
         try {
-            if (fabricLoader != null) {    // is Fabric
-                final Object loaderInstance = lookup.findStatic(fabricLoader, "getInstance", MethodType.methodType(fabricLoader)).invoke();
-                CONFIG_DIR = (Path) lookup.findVirtual(fabricLoader, "getConfigDir", MethodType.methodType(Path.class)).invoke(loaderInstance);
-            } else {
-                Class<?> c = Class.forName("net.neoforged.fml.loading.FMLPaths");
-                Object enumPath = lookup.findStaticGetter(c, "CONFIGDIR", c).invoke();
-                CONFIG_DIR = (Path) lookup.findVirtual(c, "get", MethodType.methodType(Path.class)).invoke(enumPath);
-            }
-
-            IDENTIFIER_TRY_PARSE_FACTORY = lookup.findStatic(mojIdentifier, "tryParse", MethodType.methodType(mojIdentifier, String.class));
-        } catch (Throwable t) {
-            throw new ExceptionInInitializerError(t);
+            CONFIG_DIR = (Path) configPathFactory.invokeExact();
+        } catch (Throwable e) {
+            throw new IllegalStateException("Cannot invoke platform configDir factory", e);
         }
     }
 

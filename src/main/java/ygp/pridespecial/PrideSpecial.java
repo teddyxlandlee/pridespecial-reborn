@@ -5,10 +5,9 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import io.github.queerbric.pride.PrideFlag;
 import io.github.queerbric.pride.shape.PrideFlagShape;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -19,7 +18,6 @@ import java.util.random.RandomGenerator;
 
 public final class PrideSpecial {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Logger LOGGER = LogManager.getLogger();
     private static final StackWalker STACK_WALKER = StackWalker.getInstance(/*DROP_METHOD_INFO*/);
 
     private static final List<PrideOverrideConfig> prideOverrideConfigs = initConfig();
@@ -43,7 +41,7 @@ public final class PrideSpecial {
                     e.addSuppressed(e2);
                 }
             }
-            LOGGER.warn("Failed to load {}", configFile, e);
+            LoggerFactory.getLogger(PrideSpecial.class).warn("Failed to load {}", configFile, e);
             return Collections.singletonList(PrideOverrideConfig.getDefaultConfig());
         }
     }

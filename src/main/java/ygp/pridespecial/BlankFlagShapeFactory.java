@@ -2,7 +2,7 @@ package ygp.pridespecial;
 
 import com.mojang.serialization.MapCodec;
 import io.github.queerbric.pride.shape.PrideFlagShape;
-import org.apache.logging.log4j.LogManager;
+import org.slf4j.LoggerFactory;
 
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeBuilder;
@@ -135,10 +135,18 @@ public final class BlankFlagShapeFactory extends BuiltinFlagShapes {
                 cb.withMethodBody(methodName, methodType, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, buildCode);
             }
             if (!unexpectedMethods.isEmpty()) {
-                LogManager.getLogger().error(
-                        "Interface {} has {} unexpected abstract methods. Fail-safe implementations are applied but aren't guaranteed to work: \n{}",
+                LoggerFactory.getLogger(BlankFlagShapeFactory.class).error(
+                        "Interface {} has {} unexpected abstract methods. Fail-safe implementations are applied but aren't guaranteed to work: \n- {}",
                         CD_PrideFlagShape.descriptorString(),
-                        unexpectedMethods.size(), String.join("\n", unexpectedMethods)
+                        unexpectedMethods.size(), String.join("\n- ", unexpectedMethods)
+                );
+            }
+
+            if (isSuperInterfaceSerializable()) {
+                final var CD_SimpleSerProxy = resolveDesc(SimpleSerProxy.class);
+                cb.withMethodBody("writeReplace", MethodTypeDesc.of(CD_Object), ClassFile.ACC_PRIVATE, cob -> cob
+                        .invokestatic(CD_SimpleSerProxy, "ofBlank", MethodTypeDesc.of(CD_SimpleSerProxy))
+                        .areturn()
                 );
             }
         });

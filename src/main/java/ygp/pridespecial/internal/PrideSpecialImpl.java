@@ -1,14 +1,12 @@
 package ygp.pridespecial.internal;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNullByDefault;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
+import org.slf4j.LoggerFactory;
 
 @NotNullByDefault
 final class PrideSpecialImpl {
-    private static final Logger LOGGER = LogManager.getLogger();
     private static final String CLASS_PRIDE_FLAG = "io/github/queerbric/pride/PrideFlag";
     private static final String CLASS_PRIDE_SPECIAL = "ygp/pridespecial/PrideSpecial";
     private static final String METHOD_SELECT = "select";
@@ -24,7 +22,7 @@ final class PrideSpecialImpl {
     public static void modifyNode(ClassNode node) {
         MethodNode m = node.methods.stream().filter(PrideSpecialImpl::isTargetMethod).findAny().orElse(null);
         if (m == null) {
-            LOGGER.warn("Cannot find target method");
+            LoggerFactory.getLogger(PrideSpecialImpl.class).warn("Cannot find target method");
             return;
         }
 

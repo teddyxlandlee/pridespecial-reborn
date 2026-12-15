@@ -23,7 +23,7 @@ repositories {
 dependencies {
     implementation("com.google.code.gson:gson:2.13.2")
     implementation("net.fabricmc:sponge-mixin:0.16.5+mixin.0.8.7")
-    implementation("org.apache.logging.log4j:log4j-api:2.25.2")
+    implementation("org.slf4j:slf4j-api:2.0.17")
     implementation("io.github.queerbric:pridelib:1.6.0-alpha.2+26.1-pre-2") {
         isTransitive = false
     }
@@ -31,8 +31,9 @@ dependencies {
     compileOnly("org.jetbrains:annotations:26.1.0")
     implementation("org.ow2.asm:asm-commons:9.9.1")
 
-    testRuntimeOnly("org.apache.logging.log4j:log4j-core:2.25.4")
+    testRuntimeOnly("org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2")
     testRuntimeOnly("org.ow2.asm:asm-commons:9.11.1")
+    testRuntimeOnly("com.google.guava:guava:33.8.0-jre")
 }
 
 forgeInitInjector {

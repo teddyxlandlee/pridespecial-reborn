@@ -1,12 +1,12 @@
 package ygp.pridespecial.testmod;
 
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ygp.pridespecial.BlankFlagShapeFactory;
 import ygp.pridespecial.SingleColorFlagShapeFactory;
 
 public class PrideSpecialTestMod {
-    private static final Logger LOGGER = LogManager.getLogger();
+    private static final Logger LOGGER = LoggerFactory.getLogger(PrideSpecialTestMod.class);
 
     public static void init() {
         var shapeType = BlankFlagShapeFactory.getShapeType();

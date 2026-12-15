@@ -127,13 +127,23 @@ public final class SingleColorFlagShapeFactory extends BuiltinFlagShapes {
                     buildCode = cob -> {
                         cob.aload(0).getfield(CD_super, "wrapped", CD_PrideFlagShape);
                         for (int i = 0; i < methodType.parameterCount(); i++) {
-                            cob.loadLocal(TypeKind.from(methodType.parameterType(i)), i + 1);
+                            final TypeKind tk = TypeKind.from(methodType.parameterType(i));
+                            cob.loadLocal(tk, cob.parameterSlot(i));
                         }
                         cob.invokeinterface(CD_PrideFlagShape, methodName, methodType)
                                 .return_(TypeKind.from(methodType.returnType()));
                     };
                 }
                 cb.withMethodBody(methodName, methodType, ClassFile.ACC_PUBLIC | ClassFile.ACC_FINAL, buildCode);
+            }
+
+            if (isSuperInterfaceSerializable()) {
+                final var CD_SimpleSerProxy = resolveDesc(SimpleSerProxy.class);
+                cb.withMethodBody("writeReplace", MethodTypeDesc.of(CD_Object), ClassFile.ACC_PRIVATE, cob -> cob
+                        .aload(0)
+                        .invokestatic(CD_SimpleSerProxy, "ofSingle", MethodTypeDesc.of(CD_SimpleSerProxy, CD_Object))
+                        .areturn()
+                );
             }
         });
     }
@@ -161,5 +171,9 @@ public final class SingleColorFlagShapeFactory extends BuiltinFlagShapes {
         public int hashCode() {
             return color ^ 0x7d3120ba;  // hashCode of romaji `isshoku / 一色`
         }
+    }
+
+    static int serialGetColor(Object obj) {
+        return ((AbstractSingleColorFlagShape) obj).color;
     }
 }
